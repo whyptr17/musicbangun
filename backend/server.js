@@ -32,24 +32,29 @@ app.get('/api/proxy', async (req, res) => {
             url: streamUrl,
             responseType: 'stream',
             headers: axiosHeaders,
-            timeout: 20000 // Timeout lebih lama untuk streaming
+            timeout: 30000 // Timeout diperpanjang untuk buffering yang lebih stabil
         });
 
-        // Teruskan header asli dari YouTube (Content-Type, Content-Length, dll)
+        // Filter header agar hanya meneruskan yang relevan untuk streaming audio
+        // Ini mencegah masalah keamanan/blokir di beberapa perangkat Android
+        const importantHeaders = ['content-type', 'content-length', 'accept-ranges', 'content-range'];
+        importantHeaders.forEach(header => {
+            if (response.headers[header]) {
+                res.setHeader(header, response.headers[header]);
+            }
+        });
+
+        // Pastikan status 206 Partial Content dikirim jika HP meminta range tertentu
         res.status(response.status);
-        res.set(response.headers);
         
-        // Pipa (pipe) data langsung dari YouTube ke HP melalui server
+        // Pipa data secara real-time
         response.data.pipe(res);
         
-        // Log sederhana
-        console.log(`[PROXY] Streaming started: ${streamUrl.substring(0, 50)}...`);
+        console.log(`[PROXY] Playing: ${streamUrl.substring(0, 40)}... | Range: ${range || 'Full'}`);
     } catch (error) {
         console.error('Proxy Error:', error.message);
-        if (error.response) {
-            res.status(error.response.status).send(error.response.data);
-        } else {
-            res.status(500).send('Terjadi kesalahan saat streaming melalui proxy');
+        if (!res.headersSent) {
+            res.status(error.response?.status || 500).send('Streaming gagal');
         }
     }
 });
